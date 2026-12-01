@@ -197,5 +197,58 @@ class TestMQTTIntegration(unittest.TestCase):
         self.assertTrue(status_pubs[0][3], "Status topic must be retained")
 
 
+class TestAlarmDiscoveryPayload(unittest.TestCase):
+    """The alarm discovery payload must only advertise modes the panel has."""
+
+    _DISCOVERY_TOPIC = (
+        "homeassistant/alarm_control_panel/intelbras_alarm_central_panel/config"
+    )
+
+    def _config(self):
+        return {
+            "mqtt": {
+                "discovery_prefix": "homeassistant",
+                "topic_prefix": "intelbras_alarm",
+            },
+            "alarm": {"panel_model": "ANM 24 NET", "total_zones": 24},
+            "zones": {},
+        }
+
+    def _alarm_payload(self):
+        """Run publish_discovery() against a fake client, return the alarm payload."""
+        import json
+
+        from app import publish_discovery
+        client = FakeMqttClient()
+        publish_discovery(client, self._config())
+        pubs = [p for p in client.published if p[0] == self._DISCOVERY_TOPIC]
+        self.assertEqual(len(pubs), 1, "expected exactly one alarm_control_panel discovery")
+        return json.loads(pubs[0][1])
+
+    def test_supported_features_lists_only_real_modes(self):
+        """Night/vacation/bypass must not be advertised.
+
+        HA's MQTT alarm_control_panel defaults supported_features to EVERY
+        known feature when the key is missing, which renders dead buttons for
+        modes the ANM 24 NET does not implement.
+        """
+        payload = self._alarm_payload()
+        self.assertEqual(payload["supported_features"], ["arm_home", "arm_away"])
+
+    def test_unsupported_command_payloads_removed(self):
+        """The night/bypass command payloads must not be declared."""
+        payload = self._alarm_payload()
+        self.assertNotIn("payload_arm_night", payload)
+        self.assertNotIn("payload_arm_custom_bypass", payload)
+
+    def test_arm_disarm_payloads_kept(self):
+        """Arming/disarming must keep working after the change."""
+        payload = self._alarm_payload()
+        self.assertEqual(payload["payload_arm_away"], "ARM_AWAY")
+        self.assertEqual(payload["payload_arm_home"], "ARM_HOME")
+        self.assertEqual(payload["payload_disarm"], "DISARM")
+        self.assertEqual(payload["command_topic"], "intelbras_alarm/command")
+
+
 if __name__ == "__main__":
     unittest.main()

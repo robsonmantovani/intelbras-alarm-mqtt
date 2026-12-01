@@ -110,6 +110,10 @@ def publish_discovery(client: mqtt.Client, config: dict):
     # --- Alarm Control Panel ---
     # ANM 24 NET only supports 2 arm modes: ARM_AWAY (total) and ARM_HOME (partial)
     # plus DISARM. Night/vacation/custom_bypass are not supported.
+    #
+    # `supported_features` MUST be sent explicitly: HA's MQTT alarm_control_panel
+    # defaults it to EVERY known feature when the key is absent, which renders
+    # dead "night"/"vacation"/"bypass" buttons in the UI.
     alarm_payload = {
         "name": "Alarme Intelbras",
         "unique_id": f"{device_id}_panel",
@@ -121,11 +125,11 @@ def publish_discovery(client: mqtt.Client, config: dict):
         "payload_available": "online",
         "payload_not_available": "offline",
         "code_arm_required": "false",
+        # Only the modes this panel actually implements.
+        "supported_features": ["arm_home", "arm_away"],
         # HA alarm_control_panel standard payloads
         "payload_arm_away": "ARM_AWAY",
         "payload_arm_home": "ARM_HOME",
-        "payload_arm_night": "ARM_HOME",  # map to partial (ANM has no night)
-        "payload_arm_custom_bypass": "ARM_AWAY",  # map to total
         "payload_disarm": "DISARM",
     }
 
